@@ -1,10 +1,9 @@
-name: Build A30s (SM-A307FN OneUI3 R) KSU-Next + SUSFS (4.4.177)
+name: Build A30s (SM-A307FN OneUI3 R) KernelSU-Next (4.4.177)
 
 # Target: SM-A307FN/DS, OneUI 3 / Android 11 (R), kernel 4.4.177-22825772 (A307FNXXS4CWH1)
 # Base: topser9/kernel_samsung_universal7885 @ ae3bd5aef8fd81bff8c8807fa9a16ef47970b9c3 (4.4.177, R)
-# Toolchain: gcc-4.9 prebuilts from kernel tree (prebuilts/gcc/.../aarch64-linux-android-4.9)
-# KSU: sidex15/KernelSU-Next legacy-susfs-v2 @ d999a2aff11575c6e2f520129ecffb7c6058fb02
-# SUSFS: JackA1ltman 4.4 patch (v2.4.0) + Samsung 4.4.177/manual-hook fixes (vendored)
+# Toolchain: in-tree gcc-4.9 prebuilts (prebuilts/gcc/.../aarch64-linux-android-4.9)
+# KSU: sidex15/KernelSU-Next legacy-susfs-v2 @ d999a2aff11575c6e2f520129ecffb7c6058fb02 (manual hooks; SUSFS disabled)
 on:
   push:
   workflow_dispatch:
@@ -17,7 +16,6 @@ env:
   KERNEL_SHA: ae3bd5aef8fd81bff8c8807fa9a16ef47970b9c3
   KSU_REPO: https://github.com/sidex15/KernelSU-Next.git
   KSU_SHA: d999a2aff11575c6e2f520129ecffb7c6058fb02
-  GCC_REPO: https://github.com/donut6150/aarch64-linux-android-4.9
   DEFCONFIG: exynos7885-a30s_oneui_defconfig
 
 jobs:
@@ -42,10 +40,9 @@ jobs:
           git remote add origin "$KERNEL_REPO"
           git fetch --depth 1 origin "$KERNEL_SHA"
           git checkout FETCH_HEAD
-          # gcc-4.9 prebuilts are checked into this kernel tree (not a submodule).
           test -x prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/bin/aarch64-linux-android-gcc && echo "toolchain OK"
 
-      - name: Fetch KernelSU-Next legacy-susfs-v2 (pinned) + wire into drivers
+      - name: Fetch KernelSU-Next legacy-susfs-v2 (pinned, SUSFS disabled) + wire into drivers
         run: |
           set -e
           rm -rf kernel/KernelSU-Next kernel/drivers/kernelsu
@@ -59,15 +56,13 @@ jobs:
           cd ../..
           ln -s ../KernelSU-Next/kernel kernel/drivers/kernelsu
           test -f kernel/drivers/kernelsu/Kconfig && echo "KSU wired"
-          grep -c "config KSU_SUSFS" kernel/KernelSU-Next/kernel/Kconfig
 
-      - name: Apply SUSFS+KSU patch (vendored, pre-fixed for Samsung 4.4.177)
+      - name: Apply KSU manual-hook patch (no SUSFS)
         run: |
           set -e
           cd kernel
-          patch -p1 < ../patches/a30s_177_susfs_ksu.patch
+          patch -p1 < ../patches/a30s_177_ksuonly.patch
           if find . -name '*.rej' | grep -q .; then echo "REJECTS FOUND"; find . -name '*.rej'; exit 1; fi
-          test -f fs/susfs.c && echo "susfs.c present"
 
       - name: Fix dash-incompatible script + symlink libmpfr
         run: |
@@ -80,7 +75,7 @@ jobs:
             echo "libmpfr.so.6 not found, aborting."; exit 1
           fi
 
-      - name: Defconfig (verify SUSFS + KSU enabled)
+      - name: Defconfig (verify KSU enabled)
         run: |
           set -e
           cd kernel
@@ -90,7 +85,6 @@ jobs:
           export CROSS_COMPILE="$(pwd)/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/bin/aarch64-linux-android-"
           make O=out ARCH=arm64 "$DEFCONFIG"
           grep -E "^CONFIG_KSU=y$" out/.config
-          grep -E "^CONFIG_KSU_SUSFS=y$" out/.config || { echo "KSU_SUSFS NOT ENABLED"; exit 1; }
           grep -E "^CONFIG_KSU_MANUAL_HOOK=y$" out/.config || echo "WARN: MANUAL_HOOK not set (KSU_KPROBES_HOOK must be off for manual)"
 
       - name: Build kernel + dtb.img
@@ -121,27 +115,8 @@ jobs:
           rm -rf AnyKernel3/.git AnyKernel3/.github
           cp kernel/out/arch/arm64/boot/Image AnyKernel3/Image
           cp kernel/out/arch/arm64/boot/dtb.img AnyKernel3/dtb.img
-          cat > AnyKernel3/anykernel.sh << 'AK'
-          kernel.string=KernelSU-Next+SUSFS A307FN 4.4.177 by GitHub Actions
-          do.devicecheck=1
-          do.modules=0
-          do.systemless=0
-          do.cleanup=1
-          do.cleanuponabort=0
-          device.name1=a30s
-          device.name2=a30sdd
-          device.name3=SM-A307FN
-          device.name4=SM-A307G
-          device.name5=a30sxx
-          supported.versions=11
-          BLOCK=/dev/block/platform/13500000.dwmmc0/by-name/boot;
-          AK
-          # append the standard AnyKernel3 body
-          curl -fsSL https://raw.githubusercontent.com/osm0sis/AnyKernel3/master/anykernel.sh >> /tmp/akbody.sh || true
-          # use osm0sis template as-is but we overwrote header; better keep template's logic by restoring original then patching props
-          rm -f AnyKernel3/anykernel.sh
           curl -fsSL https://raw.githubusercontent.com/osm0sis/AnyKernel3/master/anykernel.sh -o AnyKernel3/anykernel.sh
-          sed -i 's/^kernel.string=.*/kernel.string=KernelSU-Next+SUSFS A307FN 4.4.177 by GitHub Actions/' AnyKernel3/anykernel.sh
+          sed -i 's/^kernel.string=.*/kernel.string=KernelSU-Next A307FN 4.4.177 by GitHub Actions/' AnyKernel3/anykernel.sh
           sed -i 's/^do.devicecheck=.*/do.devicecheck=1/' AnyKernel3/anykernel.sh
           sed -i 's/^do.modules=.*/do.modules=0/' AnyKernel3/anykernel.sh
           sed -i 's/^do.systemless=.*/do.systemless=0/' AnyKernel3/anykernel.sh
@@ -153,14 +128,14 @@ jobs:
           sed -i 's|^BLOCK=.*|BLOCK=/dev/block/platform/13500000.dwmmc0/by-name/boot;|' AnyKernel3/anykernel.sh
           sed -i 's/^supported.versions=.*/supported.versions=11/' AnyKernel3/anykernel.sh
           cd AnyKernel3
-          zip -r9 ../A307FN-4.4.177-KSUNext-SUSFS-AnyKernel3.zip * -x .git README.md
+          zip -r9 ../A307FN-4.4.177-KSUNext-AnyKernel3.zip * -x .git README.md
 
       - name: Upload flashable zip
         uses: actions/upload-artifact@v4
         with:
-          name: a30s-a307fn-ksu-susfs
+          name: a30s-a307fn-ksunext
           path: |
-            A307FN-4.4.177-KSUNext-SUSFS-AnyKernel3.zip
+            A307FN-4.4.177-KSUNext-AnyKernel3.zip
             kernel/out/arch/arm64/boot/Image
             kernel/out/arch/arm64/boot/dtb.img
           if-no-files-found: error

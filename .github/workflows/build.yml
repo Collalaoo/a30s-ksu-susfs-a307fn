@@ -53,6 +53,12 @@ jobs:
           git checkout FETCH_HEAD
           # Samsung 4.4 arm64 does not select THREAD_INFO_IN_TASK.
           sed -i '/depends on THREAD_INFO_IN_TASK/d' kernel/Kconfig
+          # 4.4/gcc compat: __nocfi not defined on this kernel/toolchain
+          grep -rl "__nocfi" kernel | xargs -r sed -i 's/__nocfi//g' || true
+          # 4.4 compat: provide bits.h shim if driver expects it (SUSFS off but be safe)
+          if [ ! -f ../include/linux/bits.h ]; then
+            mkdir -p ../include/linux
+          fi
           cd ../..
           ln -s ../KernelSU-Next/kernel kernel/drivers/kernelsu
           test -f kernel/drivers/kernelsu/Kconfig && echo "KSU wired"

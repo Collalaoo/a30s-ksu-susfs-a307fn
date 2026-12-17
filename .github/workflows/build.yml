@@ -88,9 +88,9 @@ jobs:
           export PLATFORM_VERSION=11
           export ANDROID_MAJOR_VERSION=r
           export CROSS_COMPILE="$(pwd)/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/bin/aarch64-linux-android-"
-          make O=out ARCH=arm64 "$DEFCONFIG"
-          grep -E "^CONFIG_KSU=y$" out/.config
-          grep -E "^CONFIG_KSU_MANUAL_HOOK=y$" out/.config || echo "WARN: MANUAL_HOOK not set (KSU_KPROBES_HOOK must be off for manual)"
+          make ARCH=arm64 "$DEFCONFIG"
+          grep -E "^CONFIG_KSU=y$" .config
+          grep -E "^CONFIG_KSU_MANUAL_HOOK=y$" .config || echo "WARN: MANUAL_HOOK not set (KSU_KPROBES_HOOK must be off for manual)"
 
       - name: Build kernel + dtb.img
         run: |
@@ -100,10 +100,10 @@ jobs:
           export PLATFORM_VERSION=11
           export ANDROID_MAJOR_VERSION=r
           export CROSS_COMPILE="$(pwd)/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/bin/aarch64-linux-android-"
-          make O=out ARCH=arm64 -j"$(nproc)" 2>&1 | tee ../build.log
-          make O=out ARCH=arm64 -j"$(nproc)" dtb.img 2>&1 | tee -a ../build.log
-          test -s out/arch/arm64/boot/Image && echo "Image OK"
-          test -s out/arch/arm64/boot/dtb.img && echo "dtb.img OK"
+          make ARCH=arm64 -j"$(nproc)" 2>&1 | tee ../build.log
+          make ARCH=arm64 -j"$(nproc)" dtb.img 2>&1 | tee -a ../build.log
+          test -s arch/arm64/boot/Image && echo "Image OK"
+          test -s arch/arm64/boot/dtb.img && echo "dtb.img OK"
 
       - name: Upload build log
         if: always()
@@ -141,6 +141,6 @@ jobs:
           name: a30s-a307fn-ksunext
           path: |
             A307FN-4.4.177-KSUNext-AnyKernel3.zip
-            kernel/out/arch/arm64/boot/Image
-            kernel/out/arch/arm64/boot/dtb.img
+            kernel/arch/arm64/boot/Image
+            kernel/arch/arm64/boot/dtb.img
           if-no-files-found: error

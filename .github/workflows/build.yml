@@ -55,16 +55,7 @@ jobs:
           sed -i '/depends on THREAD_INFO_IN_TASK/d' kernel/Kconfig
           # 4.4/gcc4.9 compat
           grep -rl "__nocfi" kernel | xargs -r sed -i 's/__nocfi//g' || true
-          python3 - <<'PY2'
-import pathlib
-for p in pathlib.Path('kernel').rglob('*'):
-    if p.suffix not in ('.c','.h','.inc',''): continue
-    try: s=p.read_text()
-    except: continue
-    s2=s.replace('#if __has_attribute(__fallthrough__)', '#if 0 /* gcc4.9 no __has_attribute */')
-    s2=s2.replace('#if __has_builtin(__builtin_expect)', '#if 1 /* gcc4.9 has __builtin_expect */')
-    if s2!=s: p.write_text(s2); print('compat patched', p)
-PY2
+          find kernel -type f \( -name '*.c' -o -name '*.h' \) -exec sed -i "s/#if __has_attribute(__fallthrough__)/#if 0 \/* gcc4.9 *\//g; s/#if __has_builtin(__builtin_expect)/#if 1 \/* gcc4.9 *\//g" {} +
           cd ../..
           ln -s ../KernelSU-Next/kernel kernel/drivers/kernelsu
           test -f kernel/drivers/kernelsu/Kconfig && echo "KSU wired"

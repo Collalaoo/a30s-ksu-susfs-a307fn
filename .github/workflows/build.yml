@@ -1,0 +1,139 @@
+name: Build A30s (A307FN OneUI3 R) KSU-Next + SUSFS
+
+# Base: donut6150/kernel_samsung_universal7904 @ a280263 (Linux 4.4.302, OneUI3 only)
+# Toolchain: ПРОВЕРЕНИЙ gcc-4.9 із сабмодуля дерева (Makefile: CROSS_COMPILE=.../aarch64-linux-android-4.9/bin/)
+#            Свіжий Clang НЕ використовуємо.
+# KSU driver: sidex15/KernelSU-Next legacy-susfs-v2 @ d999a2a (SUSFS v2.x, manual hooks)
+# SUSFS kernel-side: patches/a30s_susfs_full.patch
+#   = JackA1ltman susfs_patch_to_4.4.patch (SUSFS v2.4.0, саме під 4.4) + ручні фікси
+#     під Samsung 4.4.302 (fs/namespace.c, fs/proc/base.c, fs/proc/task_mmu.c,
+#     security/selinux/avc.c) + newfstat_ret/fstat64_ret хуки в fs/stat.c + defconfig.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  KERNEL_REPO: https://github.com/donut6150/kernel_samsung_universal7904.git
+  KERNEL_SHA: a28026387da36e6b5c0be34f7ac5c2c661d7d92f
+  KSU_REPO: https://github.com/sidex15/KernelSU-Next.git
+  KSU_SHA: d999a2aff11575c6e2f520129ecffb7c6058fb02
+  GCC_REPO: https://github.com/donut6150/aarch64-linux-android-4.9
+  DEFCONFIG: exynos7885-a30s_oneui_defconfig
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout this repo
+        uses: actions/checkout@v4
+
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            build-essential bc zip curl git \
+            libncurses5-dev flex bison \
+            python-is-python3 ca-certificates unzip ccache
+
+      - name: Fetch kernel tree (pinned)
+        run: |
+          set -e
+          git init kernel && cd kernel
+          git remote add origin "$KERNEL_REPO"
+          git fetch --depth 1 origin "$KERNEL_SHA"
+          git checkout FETCH_HEAD
+          # gcc-4.9 toolchain submodule, SHA беремо з самого дерева
+          GCC_SHA=$(git ls-tree HEAD prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 | awk '{print $3}')
+          echo "gcc-4.9 submodule: $GCC_SHA"
+          git init prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9
+          cd prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9
+          git remote add origin "$GCC_REPO"
+          git fetch --depth 1 origin "$GCC_SHA"
+          git checkout FETCH_HEAD
+          test -x bin/aarch64-linux-android-gcc && echo "toolchain OK"
+
+      - name: Fetch KernelSU-Next legacy-susfs-v2 (pinned) + relax THREAD_INFO_IN_TASK
+        run: |
+          set -e
+          rm -rf kernel/KernelSU-Next
+          git clone --depth 1 "$KSU_REPO" kernel/KernelSU-Next
+          git -C kernel/KernelSU-Next checkout "$KSU_SHA"
+          # Samsung 4.4 arm64 не вибирає THREAD_INFO_IN_TASK.
+          # SUSFS v2.4 стан тримає в thread_info.flags (test_thread_flag) - працює і на стеку.
+          # Якщо компіляція тут впаде - це перше місце для фікса (див. лог).
+          sed -i '/depends on THREAD_INFO_IN_TASK/d' kernel/KernelSU-Next/kernel/Kconfig
+          grep -c "config KSU_SUSFS" kernel/KernelSU-Next/kernel/Kconfig
+
+      - name: Apply SUSFS patch (vendored, pre-fixed for Samsung 4.4.302)
+        run: |
+          set -e
+          cd kernel
+          patch -p1 < ../patches/a30s_susfs_full.patch
+          if find . -name '*.rej' | grep -q .; then echo "REJECTS FOUND"; find . -name '*.rej'; exit 1; fi
+          test -f fs/susfs.c && echo "susfs.c present"
+
+      - name: Symlink libmpfr (як у donut workflow)
+        run: |
+          LIB_PATH=$(ldconfig -p | grep libmpfr.so.6 | head -n1 | awk '{print $NF}')
+          if [ -f "$LIB_PATH" ]; then
+            sudo ln -sf "$LIB_PATH" /usr/lib/x86_64-linux-gnu/libmpfr.so.4
+          else
+            echo "libmpfr.so.6 not found, aborting."; exit 1
+          fi
+
+      - name: Defconfig (перевірка, що SUSFS реально ввімкнеться)
+        run: |
+          set -e
+          cd kernel
+          make ARCH=arm64 "$DEFCONFIG" -j"$(nproc)"
+          grep -E "^CONFIG_KSU=y$" .config
+          grep -E "^CONFIG_KSU_SUSFS=y$" .config || { echo "KSU_SUSFS NOT ENABLED - дивись залежності в .config"; exit 1; }
+          grep -E "^CONFIG_KSU_MANUAL_HOOK=y$" .config || echo "WARN: MANUAL_HOOK не виставлено явно (KSU_KPROBES_HOOK має бути off для manual) - перевір лог"
+
+      - name: Build kernel + dtb.img
+        run: |
+          set -eo pipefail
+          cd kernel
+          make ARCH=arm64 -j"$(nproc)" 2>&1 | tee ../build.log
+          make ARCH=arm64 -j"$(nproc)" dtb.img 2>&1 | tee -a ../build.log
+          test -s arch/arm64/boot/Image && echo "Image OK"
+          test -s arch/arm64/boot/dtb.img && echo "dtb.img OK"
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
+
+      - name: Zip AnyKernel3
+        run: |
+          set -e
+          cd kernel
+          cp arch/arm64/boot/Image AnyKernel3/Image
+          cp arch/arm64/boot/dtb.img AnyKernel3/dtb.img
+          cd AnyKernel3
+          FILES=()
+          for f in Image dtb.img version anykernel.sh \
+                   META-INF/com/google/android/update-binary \
+                   META-INF/com/google/android/updater-script \
+                   tools/ak3-core.sh tools/busybox tools/magiskboot tools/tweaks.zip; do
+            [ -f "$f" ] && FILES+=("$f")
+          done
+          KVER=$(grep UTS_RELEASE ../include/generated/utsrelease.h | cut -d'"' -f2 | sed 's/+*$//')
+          ZIP_NAME="A30s_${KVER}-KSUNext-SUSFS.zip"
+          zip -r9 "../${ZIP_NAME}" "${FILES[@]}"
+          echo "ZIP_NAME=${ZIP_NAME}" >> "$GITHUB_ENV"
+          ls -la "../${ZIP_NAME}"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: a30s-ksu-susfs
+          path: |
+            kernel/${{ env.ZIP_NAME }}
+            kernel/arch/arm64/boot/Image

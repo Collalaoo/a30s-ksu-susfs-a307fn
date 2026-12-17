@@ -1,65 +1,60 @@
-# A30s (SM-A307FN) — KernelSU-Next + SUSFS, збірка в GitHub Actions
+# SM-A307FN (Galaxy A30s) — KernelSU-Next + SUSFS (GitHub Actions build)
 
-Ціль: **SM-A307FN, OneUI 3 / Android 11 (R)**, ядро **Linux 4.4.302**.
-Збірка відбувається тільки в GitHub Actions (твій Termux для цього не рутується і не потрібен).
+Builds a flashable AnyKernel3 kernel zip for **Samsung Galaxy A30s SM-A307FN/DS** (OneUI 3 / Android 11, stock kernel `4.4.177-22825772`) with **KernelSU-Next (legacy-susfs branch)** and **SUSFS v2.4.0**. Build runs on GitHub Actions (no local Android toolchain / no root required).
 
-## Як запустити
+## Target / specs
 
-1. Створи на GitHub **пустий** репозиторій (напр. `a30s-ksu-susfs`).
-2. Запуш туди файли з цієї папки:
+| Item | Value |
+|---|---|
+| Device | Samsung Galaxy A30s **SM-A307FN/DS** (exynos7904 / universal7885) |
+| Stock ROM / Android | OneUI 3 / Android 11 (R), firmware `A307FNXXS4CWH1` (Aug 2023, bootloader v4) |
+| Stock kernel version | `4.4.177-22825772` (`RP1A.200720.012.A307FNXXS4CWH1`) |
+| Kernel base source | [`topser9/kernel_samsung_universal7885`](https://github.com/topser9/kernel_samsung_universal7885) @ `ae3bd5aef8fd81bff8c8807fa9a16ef47970b9c3` (4.4.177, R) |
+| Defconfig | `arch/arm64/configs/exynos7885-a30s_oneui_defconfig` |
+| Toolchain | Samsung gcc 4.9 prebuilts from the kernel tree (`prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9`, `CROSS_COMPILE=...aarch64-linux-android-`, `CC=ccache $(CROSS_COMPILE)gcc`) — not Clang |
+| KSU driver | [`sidex15/KernelSU-Next`](https://github.com/sidex15/KernelSU-Next) `legacy-susfs-v2` @ `d999a2aff11575c6e2f520129ecffb7c6058fb02` (v3.4.0-legacy-susfs-v2, manual hooks) |
+| SUSFS (kernel side) | [`JackA1ltman/NonGKI_Kernel_Build_2nd`](https://github.com/JackA1ltman/NonGKI_Kernel_Build_2nd) `Patches/Patch/susfs_patch_to_4.4.patch` (SUSFS v2.4.0 for Linux 4.4), vendored as `patches/a30s_177_susfs_ksu.patch` with Samsung 4.4.177 fixes |
+| Hooks (manual) | `ksu_handle_execveat` (fs/exec.c), `ksu_handle_faccessat` (fs/open.c), `ksu_handle_vfs_read` (fs/read_write.c), `ksu_handle_stat` (fs/stat.c), plus SUSFS stat/fstat ret hooks |
+| Output | `A307FN-4.4.177-KSUNext-SUSFS-AnyKernel3.zip` (AnyKernel3: `Image` + `dtb.img`) + build log artifact |
 
-   ```sh
-   cd a30s-ksu-susfs
-   git init && git add . && git commit -m "A30s KSU-Next + SUSFS build"
-   git branch -M main
-   git remote add origin https://github.com/<ТВІЙ_ЛОГІН>/a30s-ksu-susfs.git
-   git push -u origin main
-   ```
+## What the patch does (Samsung 4.4.177 adaptations)
 
-   Або на сторінці репо: *Add file → Upload files* — перетягни `.github/workflows/build.yml`,
-   `patches/a30s_susfs_full.patch`, `README.md` (зберігаючи структуру папок).
-3. Відкрий вкладку **Actions** → запуститься workflow *Build A30s KSU-Next + SUSFS*
-   (або вручну: *Run workflow*). Тривалість ≈ 20–40 хв.
-4. Після завершення скачай артефакти знизу сторінки рану:
-   - `a30s-ksu-susfs` → `A30s_…-KSUNext-SUSFS.zip` (AnyKernel3, шиється з TWRP) і `Image`;
-   - `build-log` — якщо збірка впала, дивись помилку там (перші suspects: `THREAD_INFO_IN_TASK`-dep у KSU Kconfig, сигнатури в `fs/*`).
+- Uses `fs/sdcardfs/r/sdcardfs.h` (Samsung versioned sdcardfs layout; `CONFIG_SDCARD_FS=y` on this tree).
+- Adds SUSFS includes/defs for `fs/namespace.c` (`CL_COPY_MNT_NS`, KSU domain/zygote handling) and proc/super includes required by SUSFS v2.4.
+- Adds `bypass_orig_flow` label path in `security/selinux/avc.c` for SUSFS AVC spoofing.
+- Adds manual KSU hook callsites for this kernel's 4.4.177 VFS signatures.
+- Enables `CONFIG_KSU*` / `CONFIG_KSU_SUSFS*` in `exynos7885-a30s_oneui_defconfig` and wires `drivers/kernelsu` into `drivers/Kconfig`/`drivers/Makefile`.
+- Workflow removes `depends on THREAD_INFO_IN_TASK` from KSU Kconfig (Samsung 4.4 arm64 does not select it; SUSFS state is kept in `thread_info.flags`).
 
-## Що всередині / чому саме так
+## How to build (GitHub Actions)
 
-| Шар | Вибір | Чому |
-|---|---|---|
-| База ядра | `donut6150/kernel_samsung_universal7904` @ `a280263` | OneUI3 only, 4.4.302, defconfig `exynos7885-a30s_oneui_defconfig`, вже має manual hooks KSU і свій AnyKernel3; його workflow реально збирається в Actions |
-| Компілятор | **gcc-4.9** із сабмодуля дерева (`prebuilts/gcc/.../aarch64-linux-android-4.9`, `Makefile: CROSS_COMPILE := …`) | Старі 4.4-дерева Samsung не люблять свіжий Clang; саме так збирає donut. Clang у workflow **не** викликається |
-| KSU-драйвер | `sidex15/KernelSU-Next` гілка `legacy-susfs-v2` @ `d999a2a` | KSU-Next для non-GKI, SUSFS v2.x уже в драйвері, manual hooks (без kprobe) |
-| SUSFS (kernel-side) | `patches/a30s_susfs_full.patch` | = `susfs_patch_to_4.4.patch` від JackA1ltman (SUSFS **v2.4.0**, саме під 4.4 — не 4.14/4.19) + ручні фікси під Samsung 4.4.302: `fs/namespace.c` (include + `CL_COPY_MNT_NS`), `fs/proc/base.c`, `fs/proc/task_mmu.c` (include `susfs_def.h`), `security/selinux/avc.c` (label `bypass_orig_flow:`), + `ksu_handle_newfstat_ret/fstat64_ret` у `fs/stat.c`, + `CONFIG_KSU_SUSFS=y` у defconfig |
+1. Push this repo to GitHub (branch `main`).
+2. Open **Actions** → **Build A30s (SM-A307FN OneUI3 R) KSU-Next + SUSFS (4.4.177)** → run / wait for push run.
+3. Download artifact `a30s-a307fn-ksu-susfs` (flashable zip + Image/dtb.img). Download `build-log` on failure.
 
-Сигнатури VFS звірено по фактичних файлах дерева (не підставлено «з 4.14»):
-`vfs_read(file, buf, count, pos)`, `vfs_getattr_nosec(path, kstat)`, `getattr(mnt, dentry, stat)`,
-`generic_fillattr(inode, stat)`, `ksu_handle_vfs_read(struct file **, char __user **, size_t *, loff_t **)`,
-`ksu_handle_execveat(int *, struct filename **, void *, void *, int *)` — збігаються з хуками дерева і драйвера sidex.
+## Flashing (on device, not in Termux)
 
-⚠️ Примітки по сумісності:
-- У KSU `Kconfig` прибрано `depends on THREAD_INFO_IN_TASK` (Samsung 4.4 arm64 його не вибирає; SUSFS v2.4 тримає стан у `thread_info.flags` через `test_thread_flag`, що працює і на стеку). Якщо в логу будуть помилки саме там — це місце фіксити першим.
-- `CONFIG_KSU_SUSFS` тягне майже всі SUSFS-фічи default-y. Якщо окремі не треба — прав defconfig у патчі (`SUS_PATH/SUS_MOUNT/SUS_KSTAT/TRY_UMOUNT/SPOOF_UNAME/SPOOF_CMDLINE_OR_BOOTCONFIG/HIDE_KSU_SUSFS_SYMBOLS/OPEN_REDIRECT`).
+- Requires unlocked bootloader and TWRP for SM-A307FN. **Back up your current boot image first.**
+- Flash `A307FN-4.4.177-KSUNext-SUSFS-AnyKernel3.zip` in TWRP (Install → swipe) and reboot.
+- Install a matching **KernelSU-Next Manager** (v3.x / legacy-susfs line) and a **SUSFS module** compatible with SUSFS v2.4.0 if you need userspace SUSFS control.
+- Alternative (no TWRP): unpack your stock `boot.img` and repack with the built `Image` + `dtb.img` (magiskboot/unpackbootimg). Stock boot.img is not included here.
 
-## Прошивка (на цільовому A307FN, не в Termux)
+## Status / risks
 
-Потрібен TWRP під A307FN і розблокований завантажувач. Зроби бекап `boot`!
+- Patch applies cleanly to the pinned base (`git apply --check` verified locally). **No full compilation or boot test was performed in this environment**; the real build/boot validation is the GitHub Actions run and device test.
+- Samsung 4.4 trees are sensitive to toolchain/config drift; if Actions fails, check `build-log` first (Kconfig deps, missing symbols, or Samsung-specific build quirks).
+- SUSFS/KernelSU modify kernel attack surface; use at your own risk and keep a known-good boot backup.
 
-1. Завантаж **AnyKernel3-zip** на телефон, завантажся в TWRP.
-2. *Install* → вибери zip → *Swipe*.
-3. Перезавантаження в систему (перший бут довший).
-4. Постав **KernelSU-Next Manager** (той самий, що й драйвер: релізи KernelSU-Next v3.x) і модуль **SUSFS for KernelSU** (sidex15/susfs4ksu-module або simonpunk ksu_module_susfs під v2) — для керування SUSFS з юзерспейсу.
+## Repositories / sources used
 
-Альтернатива без TWRP: стоковий `boot.img` перепакувати цим `Image`+`dtb.img`
-(magiskboot/unpackbootimg). Сток для останньої R-прошивки:
-**A307FNXXS4CWH1** (Android 11, secpatch 2023-08-01, CSC SEK/SER/OXM тощо),
-AP `AP_A307FNXXS4CWH1_CL22825772_QB69045519_REV00_user_low_ship_meta_OS11.tar.md5` (~3.8 ГБ) — знімається з SamFw/SamFrew.
-У цьому репо boot.img **не** постачається: AnyKernel3-варіант не потребує окремого boot.img
-(перепаковує існуючий на пристрої).
+- Kernel base: https://github.com/topser9/kernel_samsung_universal7885 (`ae3bd5ae`, Linux 4.4.177)
+- GCC 4.9 prebuilts (as referenced by the kernel tree): https://github.com/donut6150/aarch64-linux-android-4.9
+- KernelSU-Next (legacy SUSFS branch): https://github.com/sidex15/KernelSU-Next (`d999a2af`, v3.4.0-legacy-susfs-v2)
+- SUSFS 4.4 kernel patch source: https://github.com/JackA1ltman/NonGKI_Kernel_Build_2nd (`Patches/Patch/susfs_patch_to_4.4.patch`)
+- AnyKernel3 template: included in the kernel base source (`AnyKernel3/`)
 
-## Статус перевірки
+## License / compliance note
 
-- ✅ Патч застосовується до свіжого дерева **без rejects** (перевірено локально на чистому клоні).
-- ✅ Сумісність сигнатур VFS/хуків звірено статично (grep по дереву і драйверу).
-- ⏳ Повна компіляція — тільки в Actions (у Termux немає x86-gcc-4.9/shebang-сумісності; root не потрібен ні там, ні тут). Перший ран покаже реальні помилки компілятора, якщо вони є.
+- This repository (workflow/patch packaging/docs) is distributed under the **GNU GPL v3.0** text in `LICENSE`.
+- The upstream Linux kernel base (`topser9/kernel_samsung_universal7885`) is licensed under **GPL-2.0-only** (see its `COPYING`: "the only valid version ... is 2"); upstream kernel files remain under their original licenses.
+- KernelSU-Next and the SUSFS patch source repository declare **GPL-3.0**. Combining GPL-3.0 code with a GPL-2.0-only kernel creates a licensing compatibility question for the resulting binary distribution. **I cannot confirm this combination is legally redistributable as a compiled image;** this repo is provided as build scripts/patches for personal/device-owner use. Review licenses and consult appropriate counsel before redistribution.

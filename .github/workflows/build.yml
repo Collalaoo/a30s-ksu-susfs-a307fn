@@ -42,15 +42,8 @@ jobs:
           git remote add origin "$KERNEL_REPO"
           git fetch --depth 1 origin "$KERNEL_SHA"
           git checkout FETCH_HEAD
-          # gcc-4.9 toolchain from the tree's prebuilts path
-          GCC_SHA=$(git ls-tree HEAD prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 | awk '{print $3}')
-          echo "gcc-4.9 submodule: $GCC_SHA"
-          git init prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9
-          cd prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9
-          git remote add origin "$GCC_REPO"
-          git fetch --depth 1 origin "$GCC_SHA"
-          git checkout FETCH_HEAD
-          test -x bin/aarch64-linux-android-gcc && echo "toolchain OK"
+          # gcc-4.9 prebuilts are checked into this kernel tree (not a submodule).
+          test -x prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/bin/aarch64-linux-android-gcc && echo "toolchain OK"
 
       - name: Fetch KernelSU-Next legacy-susfs-v2 (pinned) + wire into drivers
         run: |

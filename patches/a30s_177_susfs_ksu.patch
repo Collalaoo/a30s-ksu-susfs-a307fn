@@ -15,7 +15,7 @@ index 3cd5456e..5cf90eb4 100644
 +CONFIG_KSU_SUSFS_SUS_PATH=y
 +CONFIG_KSU_SUSFS_SUS_MOUNT=y
 +CONFIG_KSU_SUSFS_SUS_KSTAT=y
-+CONFIG_KSU_SUSFS_TRY_UMOUNT=y
++# CONFIG_KSU_SUSFS_TRY_UMOUNT is not set
 +CONFIG_KSU_SUSFS_SPOOF_UNAME=y
 +CONFIG_KSU_SUSFS_ENABLE_LOG=y
 +CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
@@ -1430,10 +1430,11 @@ diff --git a/fs/proc/cmdline.c b/fs/proc/cmdline.c
 index cbd82dff..a58cef84 100644
 --- a/fs/proc/cmdline.c
 +++ b/fs/proc/cmdline.c
-@@ -3,8 +3,20 @@
+@@ -3,8 +3,21 @@
  #include <linux/proc_fs.h>
  #include <linux/seq_file.h>
  
++#include <linux/jump_label.h>
 +#ifdef CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG
 +extern struct static_key_false susfs_is_fake_cmdline_or_bootconfig_buffer_set;
 +extern void susfs_spoof_cmdline_or_bootconfig(struct seq_file *m);
@@ -1524,7 +1525,17 @@ diff --git a/fs/proc/task_mmu.c b/fs/proc/task_mmu.c
 index 04a3ff0c..148c2057 100644
 --- a/fs/proc/task_mmu.c
 +++ b/fs/proc/task_mmu.c
-@@ -357,6 +357,22 @@ static void show_vma_header_prefix(struct seq_file *m,
+@@ -14,6 +14,9 @@
+ #include <linux/swapops.h>
+ #include <linux/mmu_notifier.h>
+ #include <linux/page_idle.h>
++#if defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)
++#include <linux/susfs_def.h>
++#endif
+ #include <linux/io_record.h>
+ 
+ #include <asm/elf.h>
+@@ -357,6 +360,22 @@ static void show_vma_header_prefix(struct seq_file *m,
  		   MAJOR(dev), MINOR(dev), ino);
  }
  
@@ -1547,7 +1558,7 @@ index 04a3ff0c..148c2057 100644
  static void
  show_map_vma(struct seq_file *m, struct vm_area_struct *vma, int is_pid)
  {
-@@ -372,9 +388,36 @@ show_map_vma(struct seq_file *m, struct vm_area_struct *vma, int is_pid)
+@@ -372,9 +391,36 @@ show_map_vma(struct seq_file *m, struct vm_area_struct *vma, int is_pid)
  
  	if (file) {
  		struct inode *inode = file_inode(vma->vm_file);
@@ -1584,7 +1595,7 @@ index 04a3ff0c..148c2057 100644
  	}
  
  	/* We don't show the stack guard page in /proc/maps */
-@@ -772,13 +815,30 @@ static int show_smap(struct seq_file *m, void *v, int is_pid)
+@@ -772,13 +818,30 @@ static int show_smap(struct seq_file *m, void *v, int is_pid)
  		mss = &mss_stack;
  	}
  
@@ -1616,7 +1627,7 @@ index 04a3ff0c..148c2057 100644
  	if (!rollup_mode) {
  		show_map_vma(m, vma, is_pid);
  	        if (vma_get_anon_name(vma)) {
-@@ -835,7 +895,6 @@ static int show_smap(struct seq_file *m, void *v, int is_pid)
+@@ -835,7 +898,6 @@ static int show_smap(struct seq_file *m, void *v, int is_pid)
  			   mss->swap >> 10,
  			   (unsigned long)(mss->swap_pss >> (10 + PSS_SHIFT)),
  			   (unsigned long)(mss->pss >> (10 + PSS_SHIFT)));
@@ -1624,7 +1635,7 @@ index 04a3ff0c..148c2057 100644
  	if (!rollup_mode) {
  		show_smap_vma_flags(m, vma);
  	}
-@@ -1465,6 +1524,9 @@ static ssize_t pagemap_read(struct file *file, char __user *buf,
+@@ -1465,6 +1527,9 @@ static ssize_t pagemap_read(struct file *file, char __user *buf,
  	while (count && (start_vaddr < end_vaddr)) {
  		int len;
  		unsigned long end;
@@ -1634,7 +1645,7 @@ index 04a3ff0c..148c2057 100644
  
  		pm.pos = 0;
  		end = (start_vaddr + PAGEMAP_WALK_SIZE) & PAGEMAP_WALK_MASK;
-@@ -1472,7 +1534,15 @@ static ssize_t pagemap_read(struct file *file, char __user *buf,
+@@ -1472,7 +1537,15 @@ static ssize_t pagemap_read(struct file *file, char __user *buf,
  		if (end < start_vaddr || end > end_vaddr)
  			end = end_vaddr;
  		down_read(&mm->mmap_sem);
@@ -5394,11 +5405,12 @@ new file mode 100644
 index 00000000..f4dd686b
 --- /dev/null
 +++ b/include/linux/susfs_def.h
-@@ -0,0 +1,228 @@
+@@ -0,0 +1,229 @@
 +#ifndef KSU_SUSFS_DEF_H
 +#define KSU_SUSFS_DEF_H
 +
 +#include <linux/bitops.h> /* 4.4.177 compat (no linux/bits.h) */
++#include <linux/jump_label.h>
 +#include <linux/bitmap.h>
 +#include <linux/string.h>
 +#include <linux/version.h> // We need check kernel version.

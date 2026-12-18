@@ -841,7 +841,7 @@ index 302987cf..fd6efda9 100644
  	ida_remove(&mnt_group_ida, id);
  	if (mnt_group_start > id)
  		mnt_group_start = id;
-@@ -408,6 +438,254 @@ static void drop_mountpoint(struct fs_pin *p)
+@@ -408,6 +438,130 @@ static void drop_mountpoint(struct fs_pin *p)
  #endif
  }
  
@@ -972,7 +972,7 @@ index 302987cf..fd6efda9 100644
  static struct mount *alloc_vfsmnt(const char *name)
  {
  	struct mount *mnt = kmem_cache_zalloc(mnt_cache, GFP_KERNEL);
-@@ -898,6 +1176,34 @@ struct mount *__lookup_mnt(struct vfsmount *mnt, struct dentry *dentry)
+@@ -898,6 +1052,34 @@ struct mount *__lookup_mnt(struct vfsmount *mnt, struct dentry *dentry)
  	struct hlist_head *head = m_hash(mnt, dentry);
  	struct mount *p;
  
@@ -1007,7 +1007,7 @@ index 302987cf..fd6efda9 100644
  	hlist_for_each_entry_rcu(p, head, mnt_hash)
  #ifdef CONFIG_RKP_NS_PROT
  		if (p->mnt_parent->mnt == mnt && p->mnt_mountpoint == dentry)
-@@ -1255,7 +1561,22 @@ vfs_kern_mount(struct file_system_type *type, int flags, const char *name, void
+@@ -1255,7 +1437,22 @@ vfs_kern_mount(struct file_system_type *type, int flags, const char *name, void
  	if (!type)
  		return ERR_PTR(-ENODEV);
  
@@ -1030,7 +1030,7 @@ index 302987cf..fd6efda9 100644
  	if (!mnt)
  		return ERR_PTR(-ENOMEM);
  
-@@ -1304,6 +1625,7 @@ vfs_kern_mount(struct file_system_type *type, int flags, const char *name, void
+@@ -1304,6 +1501,7 @@ vfs_kern_mount(struct file_system_type *type, int flags, const char *name, void
  	mnt->mnt_mountpoint = mnt->mnt.mnt_root;
  #endif	
  	mnt->mnt_parent = mnt;
@@ -1038,7 +1038,7 @@ index 302987cf..fd6efda9 100644
  	lock_mount_hash();
  	list_add_tail(&mnt->mnt_instance, &root->d_sb->s_mounts);
  	unlock_mount_hash();
-@@ -1329,7 +1651,40 @@ static struct mount *clone_mnt(struct mount *old, struct dentry *root,
+@@ -1329,7 +1527,40 @@ static struct mount *clone_mnt(struct mount *old, struct dentry *root,
  	int nsflags;
  #endif
  
@@ -1079,7 +1079,7 @@ index 302987cf..fd6efda9 100644
  	if (!mnt)
  		return ERR_PTR(-ENOMEM);
  
-@@ -1386,6 +1741,13 @@ static struct mount *clone_mnt(struct mount *old, struct dentry *root,
+@@ -1386,6 +1617,13 @@ static struct mount *clone_mnt(struct mount *old, struct dentry *root,
  #else
  	mnt->mnt.mnt_flags = old->mnt.mnt_flags;
  	mnt->mnt.mnt_flags &= ~(MNT_WRITE_HOLD|MNT_MARKED|MNT_INTERNAL);
@@ -1093,7 +1093,7 @@ index 302987cf..fd6efda9 100644
  	/* Don't allow unprivileged users to change mount flags */
  	if (flag & CL_UNPRIVILEGED) {
  		mnt->mnt.mnt_flags |= MNT_LOCK_ATIME;
-@@ -1417,6 +1779,7 @@ static struct mount *clone_mnt(struct mount *old, struct dentry *root,
+@@ -1417,6 +1655,7 @@ static struct mount *clone_mnt(struct mount *old, struct dentry *root,
  	mnt->mnt_mountpoint = mnt->mnt.mnt_root;
  #endif
  	mnt->mnt_parent = mnt;
@@ -1101,7 +1101,7 @@ index 302987cf..fd6efda9 100644
  	lock_mount_hash();
  	list_add_tail(&mnt->mnt_instance, &sb->s_mounts);
  	unlock_mount_hash();
-@@ -2081,7 +2444,7 @@ out_unlock:
+@@ -2081,7 +2320,7 @@ out_unlock:
  	namespace_unlock();
  }
  
@@ -1110,7 +1110,7 @@ index 302987cf..fd6efda9 100644
   * Is the caller allowed to modify his namespace?
   */
  static inline bool may_mount(void)
-@@ -2250,6 +2613,7 @@ struct mount *copy_tree(struct mount *mnt, struct dentry *dentry,
+@@ -2250,6 +2489,7 @@ struct mount *copy_tree(struct mount *mnt, struct dentry *dentry,
  #endif
  			if (IS_ERR(q))
  				goto out;
@@ -1118,7 +1118,7 @@ index 302987cf..fd6efda9 100644
  			lock_mount_hash();
  			list_add_tail(&q->mnt_list, &res->mnt_list);
  			attach_mnt(q, parent, p->mnt_mp);
-@@ -2695,7 +3059,7 @@ static int do_loopback(struct path *path, const char *old_name,
+@@ -2695,7 +2935,7 @@ static int do_loopback(struct path *path, const char *old_name,
  
  	err = -EINVAL;
  	if (mnt_ns_loop(old_path.dentry))
@@ -1127,7 +1127,7 @@ index 302987cf..fd6efda9 100644
  
  	mp = lock_mount(path);
  	err = PTR_ERR(mp);
-@@ -3463,6 +3827,11 @@ struct mnt_namespace *copy_mnt_ns(unsigned long flags, struct mnt_namespace *ns,
+@@ -3463,6 +3703,11 @@ struct mnt_namespace *copy_mnt_ns(unsigned long flags, struct mnt_namespace *ns,
  	struct mount *new;
  	int copy_flags;
  
@@ -1139,7 +1139,7 @@ index 302987cf..fd6efda9 100644
  	BUG_ON(!ns);
  
  	if (likely(!(flags & CLONE_NEWNS))) {
-@@ -3481,6 +3850,9 @@ struct mnt_namespace *copy_mnt_ns(unsigned long flags, struct mnt_namespace *ns,
+@@ -3481,6 +3726,9 @@ struct mnt_namespace *copy_mnt_ns(unsigned long flags, struct mnt_namespace *ns,
  	copy_flags = CL_COPY_UNBINDABLE | CL_EXPIRE;
  	if (user_ns != ns->user_ns)
  		copy_flags |= CL_SHARED_TO_SLAVE | CL_UNPRIVILEGED;
@@ -1149,7 +1149,7 @@ index 302987cf..fd6efda9 100644
  #ifdef CONFIG_RKP_NS_PROT
  	new = copy_tree(old, old->mnt->mnt_root, copy_flags);
  #else
-@@ -4140,3 +4512,44 @@ const struct proc_ns_operations mntns_operations = {
+@@ -4140,3 +4388,44 @@ const struct proc_ns_operations mntns_operations = {
  	.put		= mntns_put,
  	.install	= mntns_install,
  };

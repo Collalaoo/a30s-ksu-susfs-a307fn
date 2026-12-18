@@ -32,7 +32,7 @@ Builds a flashable AnyKernel3 kernel zip for **Samsung Galaxy A30s SM-A307FN/DS*
 3. In TWRP / OrangeFox: **Install** -> select the zip -> **Swipe to confirm**. Do not interrupt power/USB during flashing.
 4. Reboot to system. First boot can take several minutes — wait, do not force reboot unless it exceeds ~15 minutes.
 5. Install a matching **KernelSU-Next Manager** (v3.x). For userspace SUSFS control, install a SUSFS module compatible with kernel-side **SUSFS v2.4.0**. Note: `TRY_UMOUNT` is disabled in this build (not implemented by the 4.4 SUSFS port).
-6. **Restore on failure:** if the phone bootloops / will not start, flash back the stock boot image (TWRP / OrangeFox: Install -> Images -> `A307FNXXS4CWH1_stock_boot.img` -> Boot partition; or Odin / Heimdall with the stock AP tar). Full stock firmware restore: flash BL/AP/CP/CSC from the official `A307FNXXS4CWH1` package.
+6. **Restore on failure:** if the phone bootloops / will not start, flash back the stock boot image (TWRP / OrangeFox: Install -> Images -> `A307FNXXS4CWH1_stock_boot.img` -> Boot partition; or Odin with the stock AP tar / Heimdall with the raw stock boot.img (`heimdall flash --BOOT A307FNXXS4CWH1_stock_boot.img`)). Full stock firmware restore: flash BL/AP/CP/CSC from the official `A307FNXXS4CWH1` package.
 
 Alternative (no TWRP / OrangeFox): repack your stock `boot.img` with the built `Image` + `dtb.img` (magiskboot/unpackbootimg) and flash the repacked boot image.
 
@@ -55,7 +55,7 @@ This repository and its releases are provided **"as is", for personal-owner expe
 ## Repositories / sources used
 
 - Kernel base: https://github.com/topser9/kernel_samsung_universal7885 (`ae3bd5ae`, Linux 4.4.177)
-- KernelSU-Next (legacy-susfs branch): https://github.com/sidex15/KernelSU-Next (`d999a2af`)
+- KernelSU-Next (`legacy-susfs-v2` branch): https://github.com/sidex15/KernelSU-Next (`d999a2af`)
 - SUSFS 4.4 kernel patch source: https://github.com/JackA1ltman/NonGKI_Kernel_Build_2nd (`Patches/Patch/susfs_patch_to_4.4.patch`)
 - AnyKernel3 template: https://github.com/osm0sis/AnyKernel3 (packaged at build time)
 

@@ -129,6 +129,9 @@ jobs:
           set -e
           git clone --depth 1 https://github.com/osm0sis/AnyKernel3.git AnyKernel3
           rm -rf AnyKernel3/.git AnyKernel3/.github
+          # clean template placeholders (AK3 removes them at flash time anyway)
+          rm -f AnyKernel3/LICENSE
+          rm -rf AnyKernel3/modules AnyKernel3/patch AnyKernel3/ramdisk
           cp kernel/arch/arm64/boot/Image AnyKernel3/Image
           cp kernel/arch/arm64/boot/dtb.img AnyKernel3/dtb.img
           curl -fsSL https://raw.githubusercontent.com/osm0sis/AnyKernel3/master/anykernel.sh -o AnyKernel3/anykernel.sh

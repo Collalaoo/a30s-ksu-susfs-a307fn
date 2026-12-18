@@ -25,16 +25,16 @@ Builds a flashable AnyKernel3 kernel zip for **Samsung Galaxy A30s SM-A307FN/DS*
 
 ## Flashing (on device)
 
-**Prerequisites:** SM-A307FN/DS on stock `A307FNXXS4CWH1` (OneUI 3.1 / Android 11, bootloader v4), unlocked bootloader, TWRP for A307FN, battery charged.
+**Prerequisites:** SM-A307FN/DS on stock `A307FNXXS4CWH1` (OneUI 3.1 / Android 11, bootloader v4), unlocked bootloader, TWRP / OrangeFox for A307FN, battery charged.
 
-1. **Back up stock boot first** (in TWRP: Backup -> Boot), or keep the stock boot image from the GitHub Release (`A307FNXXS4CWH1_stock_boot.img`, SHA256 `9902804c357e2279b57b489d657bd662d2fdbdbb91a524b54dfaa09fb669e7b0`) as your restore point.
-2. Copy `A307FN-4.4.177-KSUNext-SUSFS-AnyKernel3.zip` to the phone and boot into TWRP.
-3. In TWRP: **Install** -> select the zip -> **Swipe to confirm**. Do not interrupt power/USB during flashing.
+1. **Back up stock boot first** (in TWRP / OrangeFox: Backup -> Boot), or keep the stock boot image from the GitHub Release (`A307FNXXS4CWH1_stock_boot.img`, SHA256 `9902804c357e2279b57b489d657bd662d2fdbdbb91a524b54dfaa09fb669e7b0`) as your restore point.
+2. Copy `A307FN-4.4.177-KSUNext-SUSFS-AnyKernel3.zip` to the phone and boot into TWRP / OrangeFox.
+3. In TWRP / OrangeFox: **Install** -> select the zip -> **Swipe to confirm**. Do not interrupt power/USB during flashing.
 4. Reboot to system. First boot can take several minutes — wait, do not force reboot unless it exceeds ~15 minutes.
 5. Install a matching **KernelSU-Next Manager** (v3.x). For userspace SUSFS control, install a SUSFS module compatible with kernel-side **SUSFS v2.4.0**. Note: `TRY_UMOUNT` is disabled in this build (not implemented by the 4.4 SUSFS port).
-6. **Restore on failure:** if the phone bootloops / will not start, flash back the stock boot image (TWRP: Install -> Images -> `A307FNXXS4CWH1_stock_boot.img` -> Boot partition; or Odin with the stock AP tar). Full stock firmware restore: flash BL/AP/CP/CSC from the official `A307FNXXS4CWH1` package.
+6. **Restore on failure:** if the phone bootloops / will not start, flash back the stock boot image (TWRP / OrangeFox: Install -> Images -> `A307FNXXS4CWH1_stock_boot.img` -> Boot partition; or Odin / Heimdall with the stock AP tar). Full stock firmware restore: flash BL/AP/CP/CSC from the official `A307FNXXS4CWH1` package.
 
-Alternative (no TWRP): repack your stock `boot.img` with the built `Image` + `dtb.img` (magiskboot/unpackbootimg) and flash the repacked boot image.
+Alternative (no TWRP / OrangeFox): repack your stock `boot.img` with the built `Image` + `dtb.img` (magiskboot/unpackbootimg) and flash the repacked boot image.
 
 **Warnings:**
 
@@ -44,7 +44,7 @@ Alternative (no TWRP): repack your stock `boot.img` with the built `Image` + `dt
 
 ## Status / risks
 
-- The GitHub Actions build is green (see Releases / Actions artifacts), but **boot on a real device was not verified by the maintainer in Termux** — the first device flash is your test. Keep the stock boot backup above until the system boots normally and KernelSU-Next Manager works.
+- The GitHub Actions build is green (see Releases / Actions artifacts), but **boot on a real device has not been verified yet** — the first device flash is your test. Keep the stock boot backup above until the system boots normally and KernelSU-Next Manager works.
 - Samsung 4.4 trees are sensitive to toolchain/config drift; if Actions fails, check `build-log` first.
 - Rooting modifies system security; keep a known-good boot backup.
 
